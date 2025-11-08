@@ -7,13 +7,13 @@ using UnityEngine.Networking;
 namespace ObjectDetection
 {
     /// <summary>
-    /// Handles communication with the OpenRouter API for object detection using Minimax-01 model (with vision support)
+    /// Handles communication with the OpenRouter API for object detection using Qwen2.5 VL 32B Instruct model (with vision support)
     /// </summary>
     public class OpenRouterAPI : MonoBehaviour
     {
         [Header("API Configuration")]
         [SerializeField] private string apiUrl = "https://openrouter.ai/api/v1/chat/completions";
-        [SerializeField] private string modelName = "minimax/minimax-01";
+        [SerializeField] private string modelName = "qwen/qwen2.5-vl-32b-instruct:free";
 
         private string apiKey;
 
