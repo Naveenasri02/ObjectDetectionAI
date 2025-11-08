@@ -7,13 +7,13 @@ using UnityEngine.Networking;
 namespace ObjectDetection
 {
     /// <summary>
-    /// Handles communication with the OpenAI API for object detection using GPT-4o (vision support)
+    /// Handles communication with the OpenRouter API for object detection using Qwen 2.5 VL 32B Instruct (vision support)
     /// </summary>
     public class OpenRouterAPI : MonoBehaviour
     {
         [Header("API Configuration")]
-        [SerializeField] private string apiUrl = "https://api.openai.com/v1/chat/completions";
-        [SerializeField] private string modelName = "gpt-4o";
+        [SerializeField] private string apiUrl = "https://openrouter.ai/api/v1/chat/completions";
+        [SerializeField] private string modelName = "qwen/qwen2.5-vl-32b-instruct:free";
 
         private string apiKey;
 
@@ -33,11 +33,11 @@ namespace ObjectDetection
 
             if (string.IsNullOrEmpty(apiKey))
             {
-                Debug.LogError("OpenAI API: API key not found in .env file!");
+                Debug.LogError("OpenRouter API: API key not found in .env file!");
             }
             else
             {
-                Debug.Log($"OpenAI API: Initialized with model {modelName}");
+                Debug.Log($"OpenRouter API: Initialized with model {modelName}");
             }
         }
 
@@ -99,7 +99,7 @@ namespace ObjectDetection
             // JsonUtility doesn't handle complex nested objects well, so we'll use manual JSON construction
             jsonPayload = CreateJsonPayload(base64Image);
 
-            Debug.Log("OpenAI API: Sending request to API...");
+            Debug.Log("OpenRouter API: Sending request to API...");
 
             using (UnityWebRequest request = new UnityWebRequest(apiUrl, "POST"))
             {
@@ -107,16 +107,18 @@ namespace ObjectDetection
                 request.uploadHandler = new UploadHandlerRaw(bodyRaw);
                 request.downloadHandler = new DownloadHandlerBuffer();
 
-                // Set headers for OpenAI API
+                // Set headers for OpenRouter API
                 request.SetRequestHeader("Content-Type", "application/json");
                 request.SetRequestHeader("Authorization", $"Bearer {apiKey}");
+                request.SetRequestHeader("HTTP-Referer", "https://unity-object-detection");
+                request.SetRequestHeader("X-Title", "Unity Object Detection");
 
                 yield return request.SendWebRequest();
 
                 if (request.result == UnityWebRequest.Result.Success)
                 {
                     string responseText = request.downloadHandler.text;
-                    Debug.Log($"OpenAI API: Received response: {responseText}");
+                    Debug.Log($"OpenRouter API: Received response: {responseText}");
 
                     try
                     {
@@ -126,14 +128,14 @@ namespace ObjectDetection
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogError($"OpenAI API: Error parsing response: {ex.Message}");
+                        Debug.LogError($"OpenRouter API: Error parsing response: {ex.Message}");
                         onError?.Invoke($"Failed to parse response: {ex.Message}");
                     }
                 }
                 else
                 {
                     string errorMsg = $"API Error: {request.error}\nResponse: {request.downloadHandler.text}";
-                    Debug.LogError($"OpenAI API: {errorMsg}");
+                    Debug.LogError($"OpenRouter API: {errorMsg}");
                     onError?.Invoke(errorMsg);
                 }
             }
@@ -164,7 +166,7 @@ namespace ObjectDetection
 
         private string ParseResponse(string jsonResponse)
         {
-            // Parse the OpenAI API response
+            // Parse the OpenRouter API response
             // Expected format: {"choices":[{"message":{"content":"..."}}]}
 
             try
