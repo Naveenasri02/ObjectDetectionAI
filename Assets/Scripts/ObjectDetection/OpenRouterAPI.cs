@@ -7,7 +7,7 @@ using UnityEngine.Networking;
 namespace ObjectDetection
 {
     /// <summary>
-    /// Handles communication with the OpenRouter API for object detection using Qwen2.5 VL 32B Instruct model (with vision support)
+    /// Handles communication with the OpenRouter API for object detection using Qwen 2.5 VL 32B Instruct (free tier with vision support)
     /// </summary>
     public class OpenRouterAPI : MonoBehaviour
     {
