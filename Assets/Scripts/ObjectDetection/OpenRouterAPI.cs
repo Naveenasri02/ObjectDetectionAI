@@ -169,17 +169,37 @@ namespace ObjectDetection
 
             try
             {
-                // Find the content field in the JSON response
-                int contentIndex = jsonResponse.IndexOf("\"content\":\"");
+                // Try to find the content field (with or without space after colon)
+                int contentIndex = jsonResponse.IndexOf("\"content\": \"");
+                string searchPattern = "\"content\": \"";
+
                 if (contentIndex == -1)
                 {
+                    // Try without space
+                    contentIndex = jsonResponse.IndexOf("\"content\":\"");
+                    searchPattern = "\"content\":\"";
+                }
+
+                if (contentIndex == -1)
+                {
+                    Debug.LogWarning("Could not find 'content' field in response");
                     return "No objects detected in the response";
                 }
 
-                int startIndex = contentIndex + "\"content\":\"".Length;
-                int endIndex = jsonResponse.IndexOf("\"", startIndex);
+                int startIndex = contentIndex + searchPattern.Length;
 
-                if (endIndex == -1)
+                // Find the end of the content string, accounting for escaped quotes
+                int endIndex = startIndex;
+                while (endIndex < jsonResponse.Length)
+                {
+                    if (jsonResponse[endIndex] == '"' && (endIndex == startIndex || jsonResponse[endIndex - 1] != '\\'))
+                    {
+                        break;
+                    }
+                    endIndex++;
+                }
+
+                if (endIndex >= jsonResponse.Length)
                 {
                     return "Error parsing response";
                 }
