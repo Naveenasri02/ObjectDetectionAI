@@ -1,12 +1,12 @@
-# Unity Webcam Object Detection with OpenRouter Minimax M2
+# Unity Webcam Object Detection with OpenRouter Minimax-01
 
-This system enables real-time object detection in Unity using webcam input and the OpenRouter Minimax M2 AI model.
+This system enables real-time object detection in Unity using webcam input and the OpenRouter Minimax-01 AI model with vision capabilities.
 
 ## Features
 
 - Real-time webcam capture and display
 - Press 'S' key to capture and analyze frames
-- AI-powered object detection using Minimax M2 model
+- AI-powered object detection using Minimax-01 model (with vision support)
 - Clean UI for displaying detection results
 - Secure API key management via .env file
 
@@ -18,7 +18,7 @@ Loads environment variables from the `.env` file at the project root. This ensur
 ### 2. OpenRouterAPI.cs
 Handles all communication with the OpenRouter API:
 - Converts captured images to base64 format
-- Sends requests to Minimax M2 model
+- Sends requests to Minimax-01 model (with vision support)
 - Parses responses and extracts detected objects
 
 ### 3. WebcamObjectDetection.cs
@@ -104,9 +104,11 @@ The `.env` file should already be created at your project root with:
 
 ```env
 OPENROUTER_API_KEY=your-api-key-here
-OPENROUTER_MODEL=minimax/minimax-m2
+OPENROUTER_MODEL=minimax/minimax-01
 OPENROUTER_API_URL=https://openrouter.ai/api/v1/chat/completions
 ```
+
+**Important Note**: Use `minimax/minimax-01` (NOT `minimax/minimax-m2`) as minimax-01 includes vision capabilities (MiniMax-VL-01) for image understanding, while minimax-m2 is text-only.
 
 **Security Note**: The .env file is already added to .gitignore to prevent committing sensitive API keys.
 
@@ -132,7 +134,7 @@ OPENROUTER_API_URL=https://openrouter.ai/api/v1/chat/completions
 
 3. **API Communication**:
    - Base64 image is sent to OpenRouter API
-   - Request includes the Minimax M2 model specification
+   - Request includes the Minimax-01 model specification
    - Prompt asks the AI to identify objects in the image
 
 4. **Result Display**:
