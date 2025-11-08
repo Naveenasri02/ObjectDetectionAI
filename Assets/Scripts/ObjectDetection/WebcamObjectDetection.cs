@@ -19,6 +19,17 @@ namespace ObjectDetection
         [Header("Detection Settings")]
         [SerializeField] private KeyCode captureKey = KeyCode.S;
 
+        [Header("Predefined Item List")]
+        [SerializeField] private string[] predefinedItems = new string[]
+        {
+            "motorbike",
+            "cycle",
+            "helicopter",
+            "bubble shooter",
+            "doll",
+            "car"
+        };
+
         [Header("References")]
         [SerializeField] private OpenRouterAPI apiClient;
         [SerializeField] private DetectionUIManager uiManager;
@@ -156,13 +167,76 @@ namespace ObjectDetection
         {
             Debug.Log($"WebcamObjectDetection: Detection successful! Objects: {detectedObjects}");
 
+            // Check which predefined items were found
+            string matchedItems = CheckPredefinedItems(detectedObjects);
+
             if (uiManager != null)
             {
-                uiManager.DisplayDetectionResult(detectedObjects);
+                // Display both matched items and original detection
+                string displayResult = matchedItems + "\n\n--- All Detected Objects ---\n" + detectedObjects;
+                uiManager.DisplayDetectionResult(displayResult);
                 uiManager.DisplayStatus("Detection complete. Press 'S' to detect again.");
             }
 
             isProcessing = false;
+        }
+
+        /// <summary>
+        /// Checks which predefined items match the detected objects
+        /// </summary>
+        private string CheckPredefinedItems(string detectedObjects)
+        {
+            if (string.IsNullOrEmpty(detectedObjects))
+            {
+                return "✗ No predefined items found";
+            }
+
+            // Convert to lowercase for case-insensitive matching
+            string detectedLower = detectedObjects.ToLower();
+
+            System.Collections.Generic.List<string> matchedItems = new System.Collections.Generic.List<string>();
+            System.Collections.Generic.List<string> notFoundItems = new System.Collections.Generic.List<string>();
+
+            // Check each predefined item
+            foreach (string item in predefinedItems)
+            {
+                if (detectedLower.Contains(item.ToLower()))
+                {
+                    matchedItems.Add(item);
+                }
+                else
+                {
+                    notFoundItems.Add(item);
+                }
+            }
+
+            // Build result string
+            System.Text.StringBuilder result = new System.Text.StringBuilder();
+            result.AppendLine("=== PREDEFINED ITEMS CHECK ===\n");
+
+            if (matchedItems.Count > 0)
+            {
+                result.AppendLine("✓ FOUND:");
+                foreach (string item in matchedItems)
+                {
+                    result.AppendLine($"  • {item}");
+                }
+            }
+            else
+            {
+                result.AppendLine("✓ FOUND: None");
+            }
+
+            result.AppendLine();
+            result.AppendLine("✗ NOT FOUND:");
+            foreach (string item in notFoundItems)
+            {
+                result.AppendLine($"  • {item}");
+            }
+
+            Debug.Log($"Matched items: {string.Join(", ", matchedItems.ToArray())}");
+
+            return result.ToString();
         }
 
         private void OnDetectionError(string error)
