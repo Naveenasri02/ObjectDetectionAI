@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 namespace ObjectDetection
 {
@@ -64,8 +65,8 @@ namespace ObjectDetection
 
         private void Update()
         {
-            // Check for capture key press
-            if (Input.GetKeyDown(captureKey) && !isProcessing)
+            // Check for capture key press (using new Input System)
+            if (Keyboard.current != null && Keyboard.current.sKey.wasPressedThisFrame && !isProcessing)
             {
                 CaptureAndDetect();
             }
@@ -74,7 +75,11 @@ namespace ObjectDetection
             if (webcamDisplay != null && webcamTexture != null && webcamTexture.width > 100)
             {
                 float ratio = (float)webcamTexture.width / (float)webcamTexture.height;
-                webcamDisplay.GetComponent<AspectRatioFitter>()?.SetAspectRatio(ratio);
+                AspectRatioFitter fitter = webcamDisplay.GetComponent<AspectRatioFitter>();
+                if (fitter != null)
+                {
+                    fitter.aspectRatio = ratio;
+                }
             }
         }
 
