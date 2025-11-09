@@ -22,11 +22,12 @@ namespace ObjectDetection
         [Header("Predefined Item List")]
         [SerializeField] private string[] predefinedItems = new string[]
         {
-            "motorbike",
-            "cycle",
+            "motorcycle",
+            "bicycle",
             "helicopter",
-            "bubble shooter",
+            "drum",
             "doll",
+            "bubble gun",
             "car"
         };
 
