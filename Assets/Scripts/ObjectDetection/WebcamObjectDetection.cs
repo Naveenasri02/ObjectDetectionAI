@@ -80,6 +80,9 @@ namespace ObjectDetection
         private float lastMotionAmount = 0f;
         private string lastDetectedObject = "";
         private float lastProcessTime = 0f;
+        private int framesSinceBaselineCapture = 0;
+        private bool waitingForReset = false;
+        private const int BASELINE_STABILIZATION_FRAMES = 5; // Frames to wait after baseline recapture
 
         private void Start()
         {
@@ -187,6 +190,7 @@ namespace ObjectDetection
             if (baselineFrame != null)
             {
                 baselinePixels = baselineFrame.GetPixels();
+                framesSinceBaselineCapture = 0; // Reset counter for stabilization period
                 Debug.Log($"📸 Baseline frame captured ({baselineFrame.width}x{baselineFrame.height}, {baselinePixels.Length} pixels)");
 
                 if (uiManager != null)
@@ -203,6 +207,14 @@ namespace ObjectDetection
         /// </summary>
         private void ProcessAutomaticDetection()
         {
+            // Handle pending reset from object removal
+            if (currentState == DetectionState.ObjectRemoved && waitingForReset)
+            {
+                waitingForReset = false;
+                ResetToMonitoring();
+                return; // Skip processing this frame
+            }
+
             if (currentState == DetectionState.Monitoring ||
                 currentState == DetectionState.ObjectDetected ||
                 currentState == DetectionState.WaitingForStability ||
@@ -239,6 +251,16 @@ namespace ObjectDetection
                 // State machine logic
                 if (currentState == DetectionState.Monitoring)
                 {
+                    // Increment frame counter since baseline was captured
+                    framesSinceBaselineCapture++;
+
+                    // Wait for baseline to stabilize before allowing detection
+                    if (framesSinceBaselineCapture < BASELINE_STABILIZATION_FRAMES)
+                    {
+                        Debug.Log($"[Monitoring] Baseline stabilizing... Frame {framesSinceBaselineCapture}/{BASELINE_STABILIZATION_FRAMES} | Motion: {motionAmount:F4}");
+                        return; // Skip detection during stabilization period
+                    }
+
                     // Log motion for debugging - EVERY processed frame for accurate diagnosis
                     Debug.Log($"[Monitoring] Frame #{frameCounter} | Motion: {motionAmount:F4} | Threshold: {motionThreshold:F3}");
 
@@ -302,13 +324,10 @@ namespace ObjectDetection
                     if (motionVsBaseline < removalThreshold)
                     {
                         SetState(DetectionState.ObjectRemoved);
-                        Debug.Log($"🔄 OBJECT REMOVED - Scene returned to baseline ({motionVsBaseline:F4} < {removalThreshold:F3}). Resetting to monitoring...");
+                        Debug.Log($"🔄 OBJECT REMOVED - Scene returned to baseline ({motionVsBaseline:F4} < {removalThreshold:F3}). Will reset on next frame...");
 
-                        // Return to monitoring after brief delay (prevent multiple invokes)
-                        if (!IsInvoking(nameof(ResetToMonitoring)))
-                        {
-                            Invoke(nameof(ResetToMonitoring), 0.5f);
-                        }
+                        // Set flag to trigger reset on next frame (better synchronization than Invoke)
+                        waitingForReset = true;
                     }
                     else
                     {
@@ -328,29 +347,38 @@ namespace ObjectDetection
         private void ResetToMonitoring()
         {
             // Recapture baseline to account for environmental changes (lighting, camera drift, etc.)
-            if (previousFrame != null)
-            {
-                // Use the most recent frame as new baseline
-                if (baselineFrame != null)
-                    Destroy(baselineFrame);
+            if (baselineFrame != null)
+                Destroy(baselineFrame);
 
-                baselineFrame = CaptureFrame();
-                if (baselineFrame != null)
-                {
-                    baselinePixels = baselineFrame.GetPixels();
-                    Debug.Log($"📸 Baseline recaptured for continuous monitoring ({baselineFrame.width}x{baselineFrame.height})");
-                }
+            baselineFrame = CaptureFrame();
+            if (baselineFrame != null)
+            {
+                baselinePixels = baselineFrame.GetPixels();
+                Debug.Log($"📸 Baseline recaptured for continuous monitoring ({baselineFrame.width}x{baselineFrame.height})");
             }
 
+            // CRITICAL: Clear previous frame to prevent corruption of next detection cycle
+            if (previousFrame != null)
+            {
+                Destroy(previousFrame);
+                previousFrame = null;
+            }
+            previousPixels = null;
+
+            // Reset state variables
             objectPresent = false;
             stabilityTimer = 0f;
             lastDetectedObject = "";
+
+            // CRITICAL: Reset frame counter to enable baseline stabilization period
+            framesSinceBaselineCapture = 0;
+
             SetState(DetectionState.Monitoring);
 
             if (uiManager != null)
                 uiManager.DisplayStatus("Monitoring...");
 
-            Debug.Log("✅ Reset to monitoring - Ready for next object");
+            Debug.Log($"✅ Reset to monitoring - Baseline will stabilize for {BASELINE_STABILIZATION_FRAMES} frames before detection");
         }
 
         /// <summary>
