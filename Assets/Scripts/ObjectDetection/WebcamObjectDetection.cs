@@ -337,16 +337,10 @@ namespace ObjectDetection
                     {
                         SetState(DetectionState.ObjectRemoved);
                         string reason = absoluteRemoval ? $"absolute ({motionVsBaseline:F4} < {removalThreshold:F3})" : $"delta drop ({dropPercentage*100:F0}% from peak)";
-                        Debug.Log($"🔄 OBJECT REMOVED - Detected via {reason}");
-
-                        // Show "No object" message to user
-                        if (uiManager != null)
-                        {
-                            uiManager.DisplayStatus("No object detected");
-                            uiManager.DisplayDetectionResult("=== NO OBJECT ===\n\nObject removed from frame.\nWaiting for next object...");
-                        }
+                        Debug.Log($"🔄 OBJECT REMOVED - Detected via {reason}. Resetting to monitoring...");
 
                         // Set flag to trigger reset on next frame
+                        // No frame capture, no detection result display - just silent reset
                         waitingForReset = true;
                     }
                     else
