@@ -25,7 +25,8 @@ namespace ObjectDetection
         [SerializeField] private float pixelChangeThreshold = 0.05f; // How much a pixel must change to count (0.0 to 1.0)
         [SerializeField] private float stabilityDuration = 1.5f; // Seconds object must be stable before capture
         [SerializeField] private float stabilityThreshold = 0.03f; // Frame-to-frame motion threshold for "stable" object
-        [SerializeField] private float removalThreshold = 0.02f; // Scene must match baseline within this threshold for removal
+        [SerializeField] private float removalThreshold = 0.04f; // Scene must match baseline within this threshold for removal (increased for camera noise)
+        [SerializeField] private float motionDropPercent = 0.7f; // Motion must drop this much from peak to detect removal (0.7 = 70% drop)
         [SerializeField] private int frameSkip = 1; // Process every N frames for performance
 
         [Header("Predefined Item List")]
@@ -82,6 +83,7 @@ namespace ObjectDetection
         private float lastProcessTime = 0f;
         private int framesSinceBaselineCapture = 0;
         private bool waitingForReset = false;
+        private float peakMotionWhileIdentified = 0f; // Track peak motion for delta removal detection
         private const int BASELINE_STABILIZATION_FRAMES = 5; // Frames to wait after baseline recapture
 
         private void Start()
@@ -316,17 +318,35 @@ namespace ObjectDetection
                 }
                 else if (currentState == DetectionState.ObjectIdentified)
                 {
-                    // Monitor if object is removed - use motionVsBaseline directly
-                    // (motionAmount already contains motionVsBaseline value)
-                    Debug.Log($"[ObjectIdentified] Checking for removal | Motion vs Baseline: {motionVsBaseline:F4} | Removal threshold: {removalThreshold:F3}");
+                    // Track peak motion while object is identified (for delta removal detection)
+                    peakMotionWhileIdentified = Mathf.Max(peakMotionWhileIdentified, motionVsBaseline);
 
-                    // Object is removed when scene returns close to baseline
-                    if (motionVsBaseline < removalThreshold)
+                    // Hybrid removal detection:
+                    // Method 1 (Absolute): Motion drops below threshold (fully removed, scene matches baseline)
+                    bool absoluteRemoval = motionVsBaseline < removalThreshold;
+
+                    // Method 2 (Delta): Motion drops significantly from peak (object removed/moved, even if some noise remains)
+                    float motionDrop = peakMotionWhileIdentified - motionVsBaseline;
+                    float dropPercentage = (peakMotionWhileIdentified > 0) ? (motionDrop / peakMotionWhileIdentified) : 0f;
+                    bool deltaRemoval = (dropPercentage >= motionDropPercent) && (motionVsBaseline < 0.05f);
+
+                    Debug.Log($"[ObjectIdentified] Motion: {motionVsBaseline:F4} | Peak: {peakMotionWhileIdentified:F4} | Drop: {dropPercentage:F2} ({dropPercentage*100:F0}%) | Absolute: {absoluteRemoval} | Delta: {deltaRemoval}");
+
+                    // Detect removal using EITHER method
+                    if (absoluteRemoval || deltaRemoval)
                     {
                         SetState(DetectionState.ObjectRemoved);
-                        Debug.Log($"🔄 OBJECT REMOVED - Scene returned to baseline ({motionVsBaseline:F4} < {removalThreshold:F3}). Will reset on next frame...");
+                        string reason = absoluteRemoval ? $"absolute ({motionVsBaseline:F4} < {removalThreshold:F3})" : $"delta drop ({dropPercentage*100:F0}% from peak)";
+                        Debug.Log($"🔄 OBJECT REMOVED - Detected via {reason}");
 
-                        // Set flag to trigger reset on next frame (better synchronization than Invoke)
+                        // Show "No object" message to user
+                        if (uiManager != null)
+                        {
+                            uiManager.DisplayStatus("No object detected");
+                            uiManager.DisplayDetectionResult("=== NO OBJECT ===\n\nObject removed from frame.\nWaiting for next object...");
+                        }
+
+                        // Set flag to trigger reset on next frame
                         waitingForReset = true;
                     }
                     else
@@ -334,7 +354,7 @@ namespace ObjectDetection
                         // Log why removal isn't detected (for debugging)
                         if (frameCounter % 30 == 0) // Log every 30 frames to avoid spam
                         {
-                            Debug.Log($"[ObjectIdentified] Object still present. Motion: {motionVsBaseline:F4} >= {removalThreshold:F3}");
+                            Debug.Log($"[ObjectIdentified] Object still present");
                         }
                     }
                 }
@@ -369,6 +389,7 @@ namespace ObjectDetection
             objectPresent = false;
             stabilityTimer = 0f;
             lastDetectedObject = "";
+            peakMotionWhileIdentified = 0f; // Reset peak motion for next detection cycle
 
             // CRITICAL: Reset frame counter to enable baseline stabilization period
             framesSinceBaselineCapture = 0;
@@ -577,6 +598,7 @@ namespace ObjectDetection
             if (enableAutomaticDetection)
             {
                 SetState(DetectionState.ObjectIdentified);
+                peakMotionWhileIdentified = 0f; // Reset peak motion when entering ObjectIdentified state
             }
 
             isProcessing = false;
