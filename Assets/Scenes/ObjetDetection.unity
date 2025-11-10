@@ -569,6 +569,33 @@ MonoBehaviour:
   requestedFPS: 30
   webcamDisplay: {fileID: 518673387}
   captureKey: 115
+  enableAutomaticDetection: 1
+  motionThreshold: 0.15
+  pixelChangeThreshold: 0.1
+  stabilityDuration: 1.5
+  stabilityThreshold: 0.05
+  removalThreshold: 0.02
+  motionDropPercent: 0.7
+  frameSkip: 3
+  predefinedItems:
+  - motorcycle
+  - bicycle
+  - helicopter
+  - drum
+  - doll
+  - bubble gun
+  - car
+  detectionPrefabs:
+  - {fileID: 977762955800581327, guid: ce2b91888e6dbff469fac8b51f506f28, type: 3}
+  - {fileID: 6860146468103331761, guid: b4798daece4f3bd429fa631d9360695b, type: 3}
+  - {fileID: 977762955800581327, guid: ce2b91888e6dbff469fac8b51f506f28, type: 3}
+  - {fileID: 977762955800581327, guid: ce2b91888e6dbff469fac8b51f506f28, type: 3}
+  - {fileID: 977762955800581327, guid: ce2b91888e6dbff469fac8b51f506f28, type: 3}
+  - {fileID: 6860146468103331761, guid: b4798daece4f3bd429fa631d9360695b, type: 3}
+  - {fileID: 6860146468103331761, guid: b4798daece4f3bd429fa631d9360695b, type: 3}
+  prefabParent: {fileID: 0}
+  spawnDistance: 1
+  spawnOffset: {x: 0, y: 0, z: 0}
   apiClient: {fileID: 875464178}
   uiManager: {fileID: 875464177}
 --- !u!4 &875464180
