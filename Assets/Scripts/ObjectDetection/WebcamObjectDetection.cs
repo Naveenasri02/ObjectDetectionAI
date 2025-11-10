@@ -24,8 +24,8 @@ namespace ObjectDetection
         [SerializeField] private float motionThreshold = 0.03f; // Percentage of pixels that must change (0.0 to 1.0)
         [SerializeField] private float pixelChangeThreshold = 0.05f; // How much a pixel must change to count (0.0 to 1.0)
         [SerializeField] private float stabilityDuration = 1.5f; // Seconds object must be stable before capture
-        [SerializeField] private float stabilityThreshold = 0.02f; // Motion threshold for considering object "stable"
-        [SerializeField] private int frameSkip = 2; // Process every N frames for performance
+        [SerializeField] private float stabilityThreshold = 0.05f; // Motion threshold for considering object "stable" (relative to baseline)
+        [SerializeField] private int frameSkip = 1; // Process every N frames for performance
 
         [Header("Predefined Item List")]
         [SerializeField] private string[] predefinedItems = new string[]
@@ -214,21 +214,22 @@ namespace ObjectDetection
 
                 Color[] currentPixels = currentFrame.GetPixels();
 
-                // Compare with previous frame to detect motion
-                float motionAmount = 0f;
+                // Calculate TWO types of motion:
+                // 1. Baseline comparison: detect if object is present (vs empty scene)
+                float motionVsBaseline = CompareFrames(baselinePixels, currentPixels);
+
+                // 2. Frame-to-frame comparison: detect if object is moving (for stability)
+                float motionVsPrevious = 0f;
                 if (previousPixels != null)
                 {
-                    motionAmount = CompareFrames(previousPixels, currentPixels);
-                }
-                else
-                {
-                    // First comparison uses baseline
-                    motionAmount = CompareFrames(baselinePixels, currentPixels);
+                    motionVsPrevious = CompareFrames(previousPixels, currentPixels);
                 }
 
+                // Use baseline comparison for detection, frame-to-frame for stability
+                float motionAmount = motionVsBaseline;
                 lastMotionAmount = motionAmount;
 
-                // Update previous frame
+                // Update previous frame for reference
                 if (previousFrame != null)
                     Destroy(previousFrame);
                 previousFrame = currentFrame;
@@ -263,12 +264,13 @@ namespace ObjectDetection
                     float deltaTime = currentTime - lastProcessTime;
                     lastProcessTime = currentTime;
 
-                    // Check if motion has stabilized
-                    if (motionAmount < stabilityThreshold)
+                    // Check if motion has stabilized using FRAME-TO-FRAME comparison
+                    // (object stopped moving between frames)
+                    if (motionVsPrevious < stabilityThreshold)
                     {
                         stabilityTimer += deltaTime;
 
-                        Debug.Log($"[Stability] Frame #{frameCounter} | Motion: {motionAmount:F4} < {stabilityThreshold:F3} ✓ | Timer: {stabilityTimer:F2}s / {stabilityDuration:F1}s");
+                        Debug.Log($"[Stability] Frame #{frameCounter} | Frame-to-frame motion: {motionVsPrevious:F4} < {stabilityThreshold:F3} ✓ | Baseline motion: {motionVsBaseline:F4} | Timer: {stabilityTimer:F2}s / {stabilityDuration:F1}s");
 
                         if (uiManager != null)
                             uiManager.DisplayStatus($"Object Detected - Stabilizing... ({stabilityTimer:F1}s / {stabilityDuration:F1}s)");
@@ -283,7 +285,7 @@ namespace ObjectDetection
                     else
                     {
                         // Motion detected again, reset timer
-                        Debug.Log($"⚠️ Motion too high: {motionAmount:F4} >= {stabilityThreshold:F3} | Resetting timer (was {stabilityTimer:F2}s)");
+                        Debug.Log($"⚠️ Frame-to-frame motion too high: {motionVsPrevious:F4} >= {stabilityThreshold:F3} | Resetting timer (was {stabilityTimer:F2}s)");
                         stabilityTimer = 0f;
                         if (uiManager != null)
                             uiManager.DisplayStatus("Object Detected - Waiting for stability...");
