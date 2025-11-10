@@ -21,11 +21,11 @@ namespace ObjectDetection
         [SerializeField] private bool enableAutomaticDetection = true;
 
         [Header("Motion Detection Settings")]
-        [SerializeField] private float motionThreshold = 0.15f; // Percentage of pixels that must change (0.0 to 1.0)
-        [SerializeField] private float pixelChangeThreshold = 0.1f; // How much a pixel must change to count (0.0 to 1.0)
+        [SerializeField] private float motionThreshold = 0.03f; // Percentage of pixels that must change (0.0 to 1.0)
+        [SerializeField] private float pixelChangeThreshold = 0.05f; // How much a pixel must change to count (0.0 to 1.0)
         [SerializeField] private float stabilityDuration = 1.5f; // Seconds object must be stable before capture
-        [SerializeField] private float stabilityThreshold = 0.05f; // Motion threshold for considering object "stable"
-        [SerializeField] private int frameSkip = 3; // Process every N frames for performance
+        [SerializeField] private float stabilityThreshold = 0.02f; // Motion threshold for considering object "stable"
+        [SerializeField] private int frameSkip = 2; // Process every N frames for performance
 
         [Header("Predefined Item List")]
         [SerializeField] private string[] predefinedItems = new string[]
@@ -78,6 +78,7 @@ namespace ObjectDetection
         private float stabilityTimer = 0f;
         private float lastMotionAmount = 0f;
         private string lastDetectedObject = "";
+        private float lastProcessTime = 0f;
 
         private void Start()
         {
@@ -185,10 +186,14 @@ namespace ObjectDetection
             if (baselineFrame != null)
             {
                 baselinePixels = baselineFrame.GetPixels();
-                Debug.Log("WebcamObjectDetection: Baseline frame captured");
+                Debug.Log($"📸 Baseline frame captured ({baselineFrame.width}x{baselineFrame.height}, {baselinePixels.Length} pixels)");
 
                 if (uiManager != null)
                     uiManager.DisplayStatus("Monitoring...");
+            }
+            else
+            {
+                Debug.LogError("❌ Failed to capture baseline frame!");
             }
         }
 
@@ -232,12 +237,15 @@ namespace ObjectDetection
                 // State machine logic
                 if (currentState == DetectionState.Monitoring)
                 {
+                    // Log motion for debugging - EVERY processed frame for accurate diagnosis
+                    Debug.Log($"[Monitoring] Frame #{frameCounter} | Motion: {motionAmount:F4} | Threshold: {motionThreshold:F3}");
+
                     // Detect if significant motion (object appeared)
                     if (motionAmount > motionThreshold)
                     {
                         objectPresent = true;
                         SetState(DetectionState.ObjectDetected);
-                        Debug.Log($"Motion detected! Amount: {motionAmount:F3}");
+                        Debug.Log($"🎯 MOTION DETECTED! Amount: {motionAmount:F4} exceeds threshold: {motionThreshold:F3}");
                     }
                 }
                 else if (currentState == DetectionState.ObjectDetected)
@@ -245,13 +253,22 @@ namespace ObjectDetection
                     // Start waiting for stability
                     SetState(DetectionState.WaitingForStability);
                     stabilityTimer = 0f;
+                    lastProcessTime = Time.time;
+                    Debug.Log($"Entering stability wait. Motion: {motionAmount:F3}");
                 }
                 else if (currentState == DetectionState.WaitingForStability)
                 {
+                    // Calculate accurate time elapsed since last check
+                    float currentTime = Time.time;
+                    float deltaTime = currentTime - lastProcessTime;
+                    lastProcessTime = currentTime;
+
                     // Check if motion has stabilized
                     if (motionAmount < stabilityThreshold)
                     {
-                        stabilityTimer += Time.deltaTime * frameSkip;
+                        stabilityTimer += deltaTime;
+
+                        Debug.Log($"[Stability] Frame #{frameCounter} | Motion: {motionAmount:F4} < {stabilityThreshold:F3} ✓ | Timer: {stabilityTimer:F2}s / {stabilityDuration:F1}s");
 
                         if (uiManager != null)
                             uiManager.DisplayStatus($"Object Detected - Stabilizing... ({stabilityTimer:F1}s / {stabilityDuration:F1}s)");
@@ -259,13 +276,14 @@ namespace ObjectDetection
                         // Object is stable for required duration
                         if (stabilityTimer >= stabilityDuration)
                         {
-                            Debug.Log("Object stabilized - triggering auto-capture");
+                            Debug.Log($"✅ OBJECT STABILIZED - Triggering auto-capture! (Timer: {stabilityTimer:F2}s >= {stabilityDuration:F1}s)");
                             AutoCaptureAndDetect();
                         }
                     }
                     else
                     {
                         // Motion detected again, reset timer
+                        Debug.Log($"⚠️ Motion too high: {motionAmount:F4} >= {stabilityThreshold:F3} | Resetting timer (was {stabilityTimer:F2}s)");
                         stabilityTimer = 0f;
                         if (uiManager != null)
                             uiManager.DisplayStatus("Object Detected - Waiting for stability...");
@@ -273,18 +291,26 @@ namespace ObjectDetection
                 }
                 else if (currentState == DetectionState.ObjectIdentified)
                 {
-                    // Monitor if object is removed
-                    if (motionAmount > motionThreshold)
+                    // Monitor if object is removed - detect LOW motion (object gone)
+                    Debug.Log($"[ObjectIdentified] Checking for removal | Motion: {motionAmount:F4} | Stability threshold: {stabilityThreshold:F3}");
+
+                    if (motionAmount < stabilityThreshold)
                     {
                         // Check if returning to baseline
                         float baselineComparison = CompareFrames(baselinePixels, currentPixels);
+
+                        Debug.Log($"[Removal Check] Low motion detected | Baseline comparison: {baselineComparison:F4} vs threshold: {stabilityThreshold:F3}");
+
                         if (baselineComparison < stabilityThreshold)
                         {
                             SetState(DetectionState.ObjectRemoved);
-                            Debug.Log("Object removed from view");
+                            Debug.Log("🔄 OBJECT REMOVED - Scene returned to baseline. Resetting to monitoring...");
 
-                            // Return to monitoring after brief delay
-                            Invoke(nameof(ResetToMonitoring), 1.0f);
+                            // Return to monitoring after brief delay (prevent multiple invokes)
+                            if (!IsInvoking(nameof(ResetToMonitoring)))
+                            {
+                                Invoke(nameof(ResetToMonitoring), 0.5f);
+                            }
                         }
                     }
                 }
@@ -296,10 +322,30 @@ namespace ObjectDetection
         /// </summary>
         private void ResetToMonitoring()
         {
+            // Recapture baseline to account for environmental changes (lighting, camera drift, etc.)
+            if (previousFrame != null)
+            {
+                // Use the most recent frame as new baseline
+                if (baselineFrame != null)
+                    Destroy(baselineFrame);
+
+                baselineFrame = CaptureFrame();
+                if (baselineFrame != null)
+                {
+                    baselinePixels = baselineFrame.GetPixels();
+                    Debug.Log($"📸 Baseline recaptured for continuous monitoring ({baselineFrame.width}x{baselineFrame.height})");
+                }
+            }
+
             objectPresent = false;
             stabilityTimer = 0f;
             lastDetectedObject = "";
             SetState(DetectionState.Monitoring);
+
+            if (uiManager != null)
+                uiManager.DisplayStatus("Monitoring...");
+
+            Debug.Log("✅ Reset to monitoring - Ready for next object");
         }
 
         /// <summary>
