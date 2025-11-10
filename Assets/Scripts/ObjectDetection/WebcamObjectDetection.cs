@@ -21,10 +21,11 @@ namespace ObjectDetection
         [SerializeField] private bool enableAutomaticDetection = true;
 
         [Header("Motion Detection Settings")]
-        [SerializeField] private float motionThreshold = 0.03f; // Percentage of pixels that must change (0.0 to 1.0)
+        [SerializeField] private float motionThreshold = 0.05f; // Percentage of pixels that must change to detect object (vs baseline)
         [SerializeField] private float pixelChangeThreshold = 0.05f; // How much a pixel must change to count (0.0 to 1.0)
         [SerializeField] private float stabilityDuration = 1.5f; // Seconds object must be stable before capture
-        [SerializeField] private float stabilityThreshold = 0.05f; // Motion threshold for considering object "stable" (relative to baseline)
+        [SerializeField] private float stabilityThreshold = 0.03f; // Frame-to-frame motion threshold for "stable" object
+        [SerializeField] private float removalThreshold = 0.02f; // Scene must match baseline within this threshold for removal
         [SerializeField] private int frameSkip = 1; // Process every N frames for performance
 
         [Header("Predefined Item List")]
@@ -293,26 +294,28 @@ namespace ObjectDetection
                 }
                 else if (currentState == DetectionState.ObjectIdentified)
                 {
-                    // Monitor if object is removed - detect LOW motion (object gone)
-                    Debug.Log($"[ObjectIdentified] Checking for removal | Motion: {motionAmount:F4} | Stability threshold: {stabilityThreshold:F3}");
+                    // Monitor if object is removed - use motionVsBaseline directly
+                    // (motionAmount already contains motionVsBaseline value)
+                    Debug.Log($"[ObjectIdentified] Checking for removal | Motion vs Baseline: {motionVsBaseline:F4} | Removal threshold: {removalThreshold:F3}");
 
-                    if (motionAmount < stabilityThreshold)
+                    // Object is removed when scene returns close to baseline
+                    if (motionVsBaseline < removalThreshold)
                     {
-                        // Check if returning to baseline
-                        float baselineComparison = CompareFrames(baselinePixels, currentPixels);
+                        SetState(DetectionState.ObjectRemoved);
+                        Debug.Log($"🔄 OBJECT REMOVED - Scene returned to baseline ({motionVsBaseline:F4} < {removalThreshold:F3}). Resetting to monitoring...");
 
-                        Debug.Log($"[Removal Check] Low motion detected | Baseline comparison: {baselineComparison:F4} vs threshold: {stabilityThreshold:F3}");
-
-                        if (baselineComparison < stabilityThreshold)
+                        // Return to monitoring after brief delay (prevent multiple invokes)
+                        if (!IsInvoking(nameof(ResetToMonitoring)))
                         {
-                            SetState(DetectionState.ObjectRemoved);
-                            Debug.Log("🔄 OBJECT REMOVED - Scene returned to baseline. Resetting to monitoring...");
-
-                            // Return to monitoring after brief delay (prevent multiple invokes)
-                            if (!IsInvoking(nameof(ResetToMonitoring)))
-                            {
-                                Invoke(nameof(ResetToMonitoring), 0.5f);
-                            }
+                            Invoke(nameof(ResetToMonitoring), 0.5f);
+                        }
+                    }
+                    else
+                    {
+                        // Log why removal isn't detected (for debugging)
+                        if (frameCounter % 30 == 0) // Log every 30 frames to avoid spam
+                        {
+                            Debug.Log($"[ObjectIdentified] Object still present. Motion: {motionVsBaseline:F4} >= {removalThreshold:F3}");
                         }
                     }
                 }
